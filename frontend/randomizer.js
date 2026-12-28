@@ -108,12 +108,31 @@ function createFilterCombo({ name, input, options, emptyLabel, onChange, multi =
     els.genreOptions = optionsList;
   }
   const isGenre = name === "genres";
+  const fieldLabel = { playerLimit: "Player count up to", genres: "Genres", complexityRange: "Complexity" }[name];
+  toggle.setAttribute("aria-label", fieldLabel);
+  search.setAttribute("aria-label", `Search ${fieldLabel.toLowerCase()}`);
+  panel.id = `${name}OptionsPanel`;
+  toggle.setAttribute("aria-controls", panel.id);
+  combo.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeCombo(combo);
+      toggle.focus();
+    } else if (event.key === "ArrowDown" && event.target === search) {
+      event.preventDefault();
+      optionsList.querySelector("button:not(:disabled)")?.focus();
+    } else if (event.key === "Tab") {
+      setTimeout(() => {
+        if (!combo.contains(document.activeElement)) closeCombo(combo);
+      }, 0);
+    }
+  });
   let filterText = "";
 
   function selectedLabel() {
-    if (multi) return genreSummaryText(emptyLabel);
-    const selected = options.find((option) => option.value === input.value);
-    return selected && selected.value ? selected.label : emptyLabel;
+    const selected = multi ? null : options.find((option) => option.value === input.value);
+    const label = multi ? genreSummaryText(emptyLabel) : (selected && selected.value ? selected.label : emptyLabel);
+    toggle.setAttribute("aria-label", `${fieldLabel}: ${label}`);
+    return label;
   }
 
   function render() {
@@ -270,6 +289,11 @@ function spin() {
   }
 
   const winner = games[Math.floor(Math.random() * games.length)];
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    clearWinner();
+    showWinner(winner);
+    return;
+  }
   let ticks = 0;
   const maxTicks = 28 + Math.floor(Math.random() * 10);
 

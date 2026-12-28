@@ -87,11 +87,31 @@ function createFilterCombo({ name, input, options, emptyLabel, onChange }) {
   const search = combo.querySelector(".combo-search");
   const optionsList = combo.querySelector(".combo-options");
   const isGenre = name === "genre";
+  const fieldLabel = { players: "Players", genre: "Genre", maxComplexity: "Complexity" }[name];
+  toggle.setAttribute("aria-label", fieldLabel);
+  search.setAttribute("aria-label", `Search ${fieldLabel.toLowerCase()}`);
+  panel.id = `${name}Options`;
+  toggle.setAttribute("aria-controls", panel.id);
+  combo.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeCombo(combo);
+      toggle.focus();
+    } else if (event.key === "ArrowDown" && event.target === search) {
+      event.preventDefault();
+      optionsList.querySelector("button:not(:disabled)")?.focus();
+    } else if (event.key === "Tab") {
+      setTimeout(() => {
+        if (!combo.contains(document.activeElement)) closeCombo(combo);
+      }, 0);
+    }
+  });
   let filterText = "";
 
   function selectedLabel() {
     const selected = options.find((option) => option.value === input.value);
-    return selected && selected.value ? selected.label : emptyLabel;
+    const label = selected && selected.value ? selected.label : emptyLabel;
+    toggle.setAttribute("aria-label", `${fieldLabel}: ${label}`);
+    return label;
   }
 
   function render() {
@@ -217,6 +237,16 @@ function renderGames() {
       <td><span class="complexity">${game.complexity ?? "N/A"}</span> ${escapeHtml(game.complexityLabel)}</td>
       <td>${game.sourceUrl ? `<a href="${game.sourceUrl}" target="_blank" rel="noreferrer">BGG</a>` : ""}</td>
     `;
+    row.setAttribute("role", "row");
+    [...row.cells].forEach((cell, index) => {
+      cell.setAttribute("role", "cell");
+      if (!index) return;
+      const label = document.createElement("span");
+      label.className = "mobile-cell-label";
+      label.setAttribute("aria-hidden", "true");
+      label.textContent = ["Name", "Players", "Genre", "Complexity", "Source"][index];
+      cell.prepend(label);
+    });
     els.games.append(row);
   }
 }

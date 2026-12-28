@@ -15,12 +15,14 @@ from urllib.parse import parse_qs, urlparse
 
 from catalog_db import (
     DB_PATH,
+    add_owned_game,
     api_game_to_record,
     find_game_by_bgg_id,
     find_game_by_name,
     initialize_database,
     list_genres,
     query_games,
+    remove_owned_game,
     sync_games,
     upsert_games,
 )
@@ -54,6 +56,10 @@ class CatalogHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/games":
             self.handle_games(parsed.query)
             return
+        if parsed.path == "/api/admin/export/csv":
+            if self.require_admin():
+                self.handle_csv_export()
+            return
         if parsed.path == "/api/genres":
             self.send_json({"genres": list_genres()})
             return
@@ -68,6 +74,24 @@ class CatalogHandler(BaseHTTPRequestHandler):
             )
             return
         self.serve_static(parsed.path)
+
+    def handle_csv_export(self) -> None:
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["name", "bgg_id", "min_players", "max_players", "genre", "complexity"])
+        for game in query_games():
+            writer.writerow([
+                game["name"], refresh_bgg_id(game) or "", game["minPlayers"],
+                game["maxPlayers"], ";".join(game["genres"]), game["complexity"],
+            ])
+        body = output.getvalue().encode("utf-8-sig")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="board-games-catalog.csv"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
@@ -90,7 +114,51 @@ class CatalogHandler(BaseHTTPRequestHandler):
                 return
             self.handle_bgg_refresh()
             return
+        if parsed.path in ("/api/admin/games", "/api/admin/games/remove"):
+            if not self.require_admin():
+                return
+            self.handle_owned_game(remove=parsed.path.endswith("/remove"))
+            return
         self.send_error(404)
+
+    def handle_owned_game(self, remove: bool = False) -> None:
+        try:
+            payload = self.read_json()
+            if not isinstance(payload, dict):
+                raise ValueError("Request body must be a JSON object.")
+            if remove:
+                game_id = payload.get("id")
+                if type(game_id) is not int or game_id <= 0:
+                    raise ValueError("A valid catalog game ID is required.")
+                if not remove_owned_game(game_id):
+                    self.send_json({"error": "Game not found."}, status=404)
+                    return
+                self.send_json({"removed": game_id})
+                return
+            name = payload.get("name", "")
+            if name is None:
+                name = ""
+            if not isinstance(name, str) or len(name.strip()) > 300:
+                raise ValueError("Game name must be text of at most 300 characters.")
+            raw_id = payload.get("bggId")
+            if raw_id in (None, ""):
+                raise ValueError("BGG ID is required.")
+            if isinstance(raw_id, bool) or not isinstance(raw_id, (str, int)):
+                raise ValueError("BGG ID must be a positive whole number.")
+            text = str(raw_id).strip()
+            if not text.isascii() or not text.isdigit() or not 0 < int(text) <= 2147483647:
+                raise ValueError("BGG ID must be a positive whole number.")
+            bgg_id = int(text)
+            game = fallback_game_from_csv(name.strip() or f"BGG {bgg_id}", {}, bgg_id=bgg_id)
+        except ValueError as error:
+            self.send_json({"error": str(error)}, status=400)
+            return
+        try:
+            add_owned_game(game)
+        except ValueError as error:
+            self.send_json({"error": str(error)}, status=409)
+            return
+        self.send_json({"game": find_game_by_bgg_id(game["bgg_id"])}, status=201)
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
@@ -370,7 +438,10 @@ def refresh_games_from_bgg() -> dict:
         for game in import_games(bgg_ids):
             for current_game in rows_by_bgg_id.get(game["bgg_id"], []):
                 owned_bgg_id = current_game.get("bggId")
-                refreshed = merge_owned_row(game, {}, current_game["name"], owned_bgg_id)
+                owned_name = current_game["name"]
+                if owned_name == f"BGG {game['bgg_id']}":
+                    owned_name = None
+                refreshed = merge_owned_row(game, {}, owned_name, owned_bgg_id)
                 if isinstance(owned_bgg_id, int) and owned_bgg_id < 0:
                     refreshed["bgg_id"] = owned_bgg_id
                     refreshed["source_url"] = game.get("source_url")

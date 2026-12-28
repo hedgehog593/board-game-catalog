@@ -142,6 +142,9 @@ POST /api/bgg/refresh
 POST /api/admin/login
 POST /api/admin/logout
 POST /api/admin/status
+POST /api/admin/games
+POST /api/admin/games/remove
+GET /api/admin/export/csv
 ```
 
 ## Randomizer
@@ -175,6 +178,18 @@ Uploading a CSV syncs the app to your master owned-game list. Existing BGG metad
 Use the Admin `Refresh BGG Data` button to update current catalog games that already have BGG IDs without re-uploading the CSV.
 
 ## Useful Tips
+
+- Use Admin `Download CSV` to export the current catalog, including manual
+  additions/removals, BGG IDs, player counts, genres, and complexity. It is a
+  fresh snapshot rather than the original uploaded file. The UTF-8 CSV opens
+  in Excel and can be reimported. Downloads require an Admin login.
+
+- Admin also supports adding individual games by required BGG ID and optional
+  name, and removing games with confirmation. Without a name, the game appears
+  as `BGG {ID}` until `Refresh BGG Data` supplies its title and metadata.
+  An optional custom name is preserved during refresh.
+- Manual changes are saved immediately. A later CSV import still makes that
+  CSV the ownership list, so update your spreadsheet too if you keep using it.
 
 - Treat your spreadsheet as the master ownership list. Export it to CSV, then import it from Admin when games are added, renamed, or removed.
 - CSV import syncs ownership only. It preserves existing BGG metadata, but it does not pull fresh BGG metadata by itself.
@@ -212,7 +227,7 @@ To run outside Docker (Python 3.12+):
 ```powershell
 python -m venv .venv
 .venv/Scripts/python -m pip install -r tests/requirements.txt
-.venv/Scripts/python -m playwright install chromium
+.venv/Scripts/python -m playwright install chromium webkit
 .venv/Scripts/python -m unittest discover -s tests -p "test_*.py" -v
 # API tests alone do not require Playwright:
 python -m unittest discover -s tests -p "test_api.py" -v
@@ -220,6 +235,10 @@ python tests/live_bgg.py
 ```
 
 Browser runs save screenshots and Playwright traces to ignored `test-results/`.
+Mobile checks use WebKit with touch emulation at 393, 402, 430, and 440 pixel
+widths plus landscape. They check page overflow, filters, readable catalog rows,
+large text, and reduced-motion selection. These are emulated browser checks,
+not a substitute for testing VoiceOver and the keyboard on a physical iPhone.
 Open a trace with `python -m playwright show-trace <trace.zip>`.
 GitHub Actions builds and tests pushes and pull requests. For live BGG testing,
 add a repository Actions secret named `BGG_API_TOKEN` and manually run the

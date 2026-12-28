@@ -2,16 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Board Game Catalog</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
+    <a class="skip-link" href="#mainContent">Skip to content</a>
     <nav class="site-nav" aria-label="Site navigation">
       <span></span>
       <a class="nav-link" href="admin.html">Admin</a>
     </nav>
-    <main class="shell">
+    <main class="shell" id="mainContent" tabindex="-1">
       <section class="toolbar" aria-label="Board game filters">
         <div>
           <p class="eyebrow">Local catalog</p>
@@ -65,7 +66,7 @@
       </section>
 
       <section class="table-wrap">
-        <table>
+        <table role="table" aria-label="Board game catalog">
           <thead>
             <tr>
               <th>Name</th>

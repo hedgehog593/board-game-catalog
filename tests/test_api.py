@@ -1,10 +1,12 @@
 import http.cookiejar
+import csv
+import io
 import json
 import unittest
 import urllib.error
 import urllib.request
 from unittest.mock import patch
-from support import Sandbox, PASSWORD, Response, XML, api, bgg_client
+from support import Sandbox, PASSWORD, Response, XML, api, bgg_client, catalog_db
 
 
 class ApiTests(unittest.TestCase):
@@ -34,7 +36,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn("Puzzle", self.request("/api/genres")[1]["genres"])
 
     def test_authentication_and_logout(self):
-        for path in ("/api/import/csv", "/api/bgg/refresh"):
+        for path in ("/api/import/csv", "/api/bgg/refresh", "/api/admin/games", "/api/admin/games/remove"):
             self.assertEqual(self.request(path, b"", "POST")[0], 401)
         self.assertEqual(self.request("/api/admin/login", b'{"password":"wrong"}')[0], 401)
         self.login()
@@ -78,6 +80,90 @@ class ApiTests(unittest.TestCase):
         with patch.object(bgg_client.urllib.request, "urlopen", side_effect=urllib.error.HTTPError("https://example.com", 401, "Unauthorized", {}, None)):
             self.assertEqual(self.request("/api/bgg/refresh", b"", "POST")[0], 502)
         self.assertEqual(self.request("/api/games")[1]["count"], 3)
+
+
+    def test_manual_add_refresh_and_remove(self):
+        self.login()
+        self.assertEqual(self.request("/api/admin/games/remove", json.dumps({"id": catalog_db.find_game_by_bgg_id(13)["id"]}).encode())[0], 200)
+        status, added = self.request("/api/admin/games", b'{"name":"My CATAN edition","bggId":"13"}')
+        self.assertEqual(status, 201)
+        self.assertEqual(added["game"]["bggId"], 13)
+        with patch.object(bgg_client.urllib.request, "urlopen", return_value=Response()):
+            self.assertEqual(self.request("/api/bgg/refresh", b"", "POST")[0], 200)
+        game = catalog_db.find_game_by_bgg_id(13)
+        self.assertEqual(game["name"], "My CATAN edition")
+        self.assertEqual(game["complexity"], 2.31)
+        self.assertEqual(self.request("/api/admin/games/remove", json.dumps({"id": game["id"]}).encode())[0], 200)
+        self.assertNotIn("Economic", self.request("/api/genres")[1]["genres"])
+        self.assertEqual(self.request("/api/admin/games/remove", json.dumps({"id": game["id"]}).encode())[0], 404)
+
+    def test_manual_add_validation_and_duplicates(self):
+        self.login()
+        for payload in ([1], {"name": " "}, {"bggId": ""}, {"bggId": 0}, {"bggId": " "}, {"name": 42, "bggId": 822}, {"name": "x", "bggId": -1}, {"name": "x", "bggId": True}, {"name": "x", "bggId": 1.5}):
+            self.assertEqual(self.request("/api/admin/games", json.dumps(payload).encode())[0], 400)
+        for payload in ({"name": " catan ", "bggId": 822}, {"name": "Other edition", "bggId": 13}):
+            self.assertEqual(self.request("/api/admin/games", json.dumps(payload).encode())[0], 409)
+        status, added = self.request("/api/admin/games", b'{"bggId":822}')
+        self.assertEqual(status, 201)
+        self.assertEqual(added["game"]["name"], "BGG 822")
+        self.assertEqual(added["game"]["bggId"], 822)
+        self.assertEqual(self.request("/api/games")[1]["count"], 4)
+        for value in (True, "1", -1, None):
+            self.assertEqual(self.request("/api/admin/games/remove", json.dumps({"id": value}).encode())[0], 400)
+
+    def test_empty_catalog_stays_empty_after_restart(self):
+        self.login()
+        for game in catalog_db.query_games():
+            self.assertEqual(self.request("/api/admin/games/remove", json.dumps({"id": game["id"]}).encode())[0], 200)
+        catalog_db.initialize_database(seed=True)
+        self.assertEqual(catalog_db.query_games(), [])
+
+    def test_csv_download_requires_login(self):
+        self.assertEqual(self.request("/api/admin/export/csv")[0], 401)
+
+    def test_csv_download_roundtrip_and_headers(self):
+        self.login()
+        before = catalog_db.query_games()
+        with self.client.open(self.sandbox.url + "/api/admin/export/csv") as response:
+            self.assertEqual(response.headers["Content-Type"], "text/csv; charset=utf-8")
+            self.assertIn('filename="board-games-catalog.csv"', response.headers["Content-Disposition"])
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            content = response.read()
+        rows = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["bgg_id"], "13")
+        self.assertEqual(rows[2]["bgg_id"], "")
+        self.assertNotIn(b"test-token", content)
+        self.assertEqual(self.request("/api/import/csv", content, content_type="text/csv")[0], 200)
+        self.assertEqual(catalog_db.query_games(), before)
+
+    def test_csv_download_quoted_names_and_duplicate_editions(self):
+        self.login()
+        duplicate = api.api_game_to_record(catalog_db.find_game_by_bgg_id(13))
+        duplicate.update(bgg_id=-100, name='CATAN, "special edition" \u00e9')
+        catalog_db.upsert_games([duplicate])
+        with self.client.open(self.sandbox.url + "/api/admin/export/csv") as response:
+            content = response.read()
+        rows = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
+        special = next(row for row in rows if row["name"] == duplicate["name"])
+        self.assertEqual(special["bgg_id"], "13")
+        self.assertEqual(self.request("/api/import/csv", content, content_type="text/csv")[0], 200)
+        self.assertEqual(len(catalog_db.query_games()), 4)
+        self.assertIsNotNone(catalog_db.find_game_by_name(duplicate["name"]))
+
+    def test_bgg_refresh_replaces_temporary_title(self):
+        self.login()
+        game_id = catalog_db.find_game_by_bgg_id(13)["id"]
+        self.request("/api/admin/games/remove", json.dumps({"id": game_id}).encode())
+        status, added = self.request("/api/admin/games", b'{"name":"  ","bggId":13}')
+        self.assertEqual(status, 201)
+        self.assertEqual(added["game"]["name"], "BGG 13")
+        with patch.object(bgg_client.urllib.request, "urlopen", return_value=Response()):
+            self.assertEqual(self.request("/api/bgg/refresh", b"", "POST")[0], 200)
+        refreshed = catalog_db.find_game_by_bgg_id(13)
+        self.assertEqual(refreshed["name"], "CATAN")
+        self.assertEqual(refreshed["complexity"], 2.31)
+        self.assertEqual(refreshed["id"], added["game"]["id"])
 
 
 class BggClientTests(unittest.TestCase):

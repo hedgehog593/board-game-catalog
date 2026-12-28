@@ -2,16 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Board Game Randomizer</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
+    <a class="skip-link" href="#mainContent">Skip to content</a>
     <nav class="site-nav" aria-label="Site navigation">
       <a class="nav-link" href="index.html">Finder</a>
       <a class="nav-link" href="admin.html">Admin</a>
     </nav>
-    <main class="shell randomizer-shell">
+    <main class="shell randomizer-shell" id="mainContent" tabindex="-1">
       <section class="randomizer-header" aria-label="Board game randomizer">
         <div>
           <p class="eyebrow">Game night picker</p>
@@ -58,14 +59,14 @@
         </form>
       </section>
 
-      <section class="slot-machine" aria-live="polite">
+      <section class="slot-machine" aria-label="Game picker">
         <div class="slot-cabinet">
           <div class="slot-marquee">
             <span>Game Night Picker</span>
           </div>
           <div class="slot-body">
             <div class="slot-window">
-              <div class="slot-reel" id="slotReel">
+              <div class="slot-reel" id="slotReel" aria-hidden="true">
                 <div class="slot-item">Ready to spin</div>
               </div>
             </div>
@@ -75,7 +76,7 @@
             </button>
           </div>
         </div>
-        <div class="winner-card" id="winnerCard" hidden>
+        <div class="winner-card" id="winnerCard" role="status" aria-live="polite" aria-atomic="true" hidden>
           <p class="eyebrow">Tonight's pick</p>
           <h2 id="winnerName"></h2>
           <dl>

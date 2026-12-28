@@ -1,4 +1,5 @@
 from pathlib import Path
+import csv
 import unittest
 from unittest.mock import patch
 from playwright.sync_api import sync_playwright, expect
@@ -102,6 +103,56 @@ class JourneyTests(unittest.TestCase):
             expect(self.page.locator("#games")).to_contain_text("2.31")
         self.page.get_by_role("button", name="Log out").click()
         expect(self.page.locator("#adminPanel")).to_be_hidden()
+
+    def test_admin_manual_add_remove_and_mobile_layout(self):
+        self.page.goto(self.sandbox.url + "/admin.html")
+        self.page.locator("#password").fill(PASSWORD)
+        self.page.get_by_role("button", name="Unlock").click()
+        expect(self.page.locator("#adminPanel")).to_be_visible()
+        for width in (1321, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            name = f"New game {width}" if width == 1321 else "BGG 822"
+            expect(self.page.locator("#gameName")).not_to_have_attribute("required", "")
+            expect(self.page.locator("#gameBggId")).to_have_attribute("required", "")
+            self.page.get_by_role("button", name="Add game", exact=True).click()
+            self.assertTrue(self.page.locator("#gameBggId").evaluate("el => el.validity.valueMissing"))
+            if width == 1321:
+                self.page.locator("#gameName").fill(name)
+            self.page.locator("#gameBggId").fill("9209" if width == 1321 else "822")
+            self.page.get_by_role("button", name="Add game", exact=True).click()
+            expect(self.page.locator("#gameStatus")).to_contain_text(f"Added {name}")
+            remove = self.page.get_by_role("button", name=f"Remove {name}", exact=True)
+            expect(remove).to_be_visible()
+            self.page.once("dialog", lambda dialog: dialog.dismiss())
+            remove.click()
+            expect(remove).to_be_visible()
+            self.page.once("dialog", lambda dialog: dialog.accept())
+            remove.click()
+            expect(self.page.locator("#gameStatus")).to_have_text(f"Removed {name}.")
+            expect(remove).to_have_count(0)
+            self.page.locator("#addGameForm").scroll_into_view_if_needed()
+            self.assertTrue(self.page.locator("#addGameForm").evaluate("el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }"))
+            folder = Path("test-results") / self._testMethodName
+            folder.mkdir(parents=True, exist_ok=True)
+            self.page.screenshot(path=str(folder / f"admin-{width}.png"), full_page=True)
+
+    def test_admin_download_csv(self):
+        self.page.goto(self.sandbox.url + "/admin.html")
+        self.page.locator("#password").fill(PASSWORD)
+        self.page.get_by_role("button", name="Unlock").click()
+        expect(self.page.locator("#resultCount")).to_have_text("3 games")
+        for width in (1321, 393):
+            self.page.set_viewport_size({"width": width, "height": 852})
+            link = self.page.get_by_role("link", name="Download CSV", exact=True)
+            with self.page.expect_download() as event:
+                link.click()
+            download = event.value
+            self.assertEqual(download.suggested_filename, "board-games-catalog.csv")
+            with Path(download.path()).open(encoding="utf-8-sig", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(rows[0]["name"], "CATAN")
+            self.assertTrue(link.evaluate("el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }"))
 
     def test_dropdown_layout_desktop_and_mobile(self):
         for width in (1321, 390):

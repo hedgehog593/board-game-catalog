@@ -10,6 +10,10 @@ const els = {
   csvFile: document.querySelector("#csvFile"),
   importStatus: document.querySelector("#importStatus"),
   refreshStatus: document.querySelector("#refreshStatus"),
+  addGameForm: document.querySelector("#addGameForm"),
+  gameName: document.querySelector("#gameName"),
+  gameBggId: document.querySelector("#gameBggId"),
+  gameStatus: document.querySelector("#gameStatus"),
   games: document.querySelector("#games"),
   resultCount: document.querySelector("#resultCount"),
   activeFilters: document.querySelector("#activeFilters")
@@ -106,7 +110,7 @@ function renderGames(games) {
 
   if (!games.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td class="empty" colspan="5">No games in the catalog.</td>`;
+    row.innerHTML = `<td class="empty" colspan="6">No games in the catalog.</td>`;
     els.games.append(row);
     return;
   }
@@ -120,6 +124,36 @@ function renderGames(games) {
       <td><span class="complexity">${game.complexity ?? "N/A"}</span> ${escapeHtml(game.complexityLabel)}</td>
       <td>${game.sourceUrl ? `<a href="${game.sourceUrl}" target="_blank" rel="noreferrer">BGG</a>` : ""}</td>
     `;
+    const actions = document.createElement("td");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove-game";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${game.name}`);
+    remove.addEventListener("click", () => {
+      if (!window.confirm(`Remove "${game.name}" from your catalog?`)) return;
+      runCatalogChange(async () => {
+        await api("/api/admin/games/remove", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: game.id })
+        });
+        els.gameStatus.textContent = `Removed ${game.name}.`;
+        await loadGames();
+      }).catch((error) => { els.gameStatus.textContent = error.message; });
+    });
+    actions.append(remove);
+    row.append(actions);
+    row.setAttribute("role", "row");
+    [...row.cells].forEach((cell, index) => {
+      cell.setAttribute("role", "cell");
+      if (!index) return;
+      const label = document.createElement("span");
+      label.className = "mobile-cell-label";
+      label.setAttribute("aria-hidden", "true");
+      label.textContent = ["Name", "Players", "Genre", "Complexity", "Source", "Actions"][index];
+      cell.prepend(label);
+    });
     els.games.append(row);
   }
 }
@@ -148,15 +182,39 @@ els.logout.addEventListener("click", () => {
 
 els.importForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  importCsv().catch((error) => {
+  runCatalogChange(importCsv).catch((error) => {
     els.importStatus.textContent = error.message;
   });
 });
 
 els.refreshBgg.addEventListener("click", () => {
-  refreshBggData().catch((error) => {
+  runCatalogChange(refreshBggData).catch((error) => {
     els.refreshStatus.textContent = error.message;
   });
+});
+
+async function runCatalogChange(action) {
+  const controls = [...els.adminPanel.querySelectorAll("button, input")];
+  controls.forEach((control) => { control.disabled = true; });
+  try {
+    await action();
+  } finally {
+    controls.forEach((control) => { control.disabled = false; });
+  }
+}
+
+els.addGameForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  runCatalogChange(async () => {
+    const data = await api("/api/admin/games", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: els.gameName.value, bggId: els.gameBggId.value })
+    });
+    els.addGameForm.reset();
+    els.gameStatus.textContent = `Added ${data.game.name}. Refresh BGG Data to fetch metadata.`;
+    await loadGames();
+  }).catch((error) => { els.gameStatus.textContent = error.message; });
 });
 
 checkAuth().catch((error) => {

@@ -31,10 +31,11 @@ def connect() -> sqlite3.Connection:
 
 
 def initialize_database(seed: bool = True) -> None:
+    new_database = not DB_PATH.exists()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with connect() as connection:
         connection.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
-        if seed and not has_games(connection):
+        if seed and new_database and not has_games(connection):
             upsert_games(load_seed_games(), connection)
 
 
@@ -52,6 +53,32 @@ def replace_games(games: list[dict]) -> None:
         db.execute("DELETE FROM genres")
         db.execute("DELETE FROM games")
         upsert_games(games, db)
+
+
+def add_owned_game(game: dict) -> None:
+    db = connect()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        existing = db.execute(
+            "SELECT id FROM games WHERE bgg_id = ? OR LOWER(name) = LOWER(?)",
+            (game["bgg_id"], game["name"]),
+        ).fetchone()
+        if existing:
+            raise ValueError("A game with this name or BGG ID already exists.")
+        upsert_games([game], db)
+    finally:
+        db.close()
+
+
+def remove_owned_game(game_id: int) -> bool:
+    db = connect()
+    try:
+        with db:
+            removed = db.execute("DELETE FROM games WHERE id = ?", (game_id,)).rowcount
+            db.execute("DELETE FROM genres WHERE id NOT IN (SELECT genre_id FROM game_genres)")
+        return bool(removed)
+    finally:
+        db.close()
 
 
 def sync_games(games: list[dict]) -> dict:

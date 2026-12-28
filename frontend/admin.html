@@ -2,16 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Board Game Catalog Admin</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
+    <a class="skip-link" href="#mainContent">Skip to content</a>
     <nav class="site-nav" aria-label="Site navigation">
       <a class="nav-link" href="index.html">Finder</a>
       <a class="nav-link" href="admin.html" aria-current="page">Admin</a>
     </nav>
-    <main class="shell">
+    <main class="shell" id="mainContent" tabindex="-1">
       <section class="admin-header">
         <div>
           <p class="eyebrow">Private tools</p>
@@ -32,15 +33,30 @@
       </section>
 
       <section id="adminPanel" hidden>
-        <section class="import-bar" aria-label="Owned game import">
+        <section class="manual-games" aria-label="Add a board game">
+          <form id="addGameForm" class="add-game-form">
+            <label for="gameName">Game name (optional)
+              <input id="gameName" name="name" type="text" maxlength="300">
+            </label>
+            <label for="gameBggId">BGG ID
+              <input id="gameBggId" name="bggId" type="number" inputmode="numeric" min="1" max="2147483647" step="1" required>
+            </label>
+            <button type="submit">Add game</button>
+          </form>
+          <p id="gameStatus" class="status-text" role="status"></p>
+        </section>
+        <section class="import-bar owned-game-import" aria-label="Owned game import">
           <div>
             <strong>Owned games</strong>
             <span id="importStatus">Upload your master CSV. Each import syncs changed rows and preserves existing BGG data.</span>
           </div>
-          <form id="importForm" class="import-form">
-            <input id="csvFile" name="file" type="file" accept=".csv,text/csv">
-            <button type="submit">Import CSV</button>
-          </form>
+          <div class="catalog-import-actions">
+            <form id="importForm" class="import-form">
+              <input id="csvFile" name="file" type="file" accept=".csv,text/csv" aria-label="Owned games CSV file">
+              <button type="submit">Import CSV</button>
+            </form>
+            <a id="downloadCsv" class="button-link" href="/api/admin/export/csv" download="board-games-catalog.csv">Download CSV</a>
+          </div>
         </section>
 
         <section class="import-bar" aria-label="BGG refresh">
@@ -57,7 +73,7 @@
         </section>
 
         <section class="table-wrap">
-          <table>
+          <table role="table" aria-label="Manage owned games">
             <thead>
               <tr>
                 <th>Name</th>
@@ -65,6 +81,7 @@
                 <th>Genre</th>
                 <th>Complexity</th>
                 <th>Source</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="games"></tbody>
