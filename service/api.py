@@ -35,7 +35,7 @@ CONFIG_DIR = Path(__file__).resolve().parent / "config"
 PASSWORD_FILE = CONFIG_DIR / "admin_password.txt"
 SESSION_SECRET_FILE = CONFIG_DIR / "session_secret.txt"
 ADMIN_COOKIE = "board_game_admin"
-APP_VERSION = "1.1-sync-import"
+APP_VERSION = "1.3.0"
 
 
 def parse_int(value: str | None) -> int | None:

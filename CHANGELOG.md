@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.3.0
+
+- Add manual game addition by required BGG ID and optional name, plus removal with confirmation.
+- Add an authenticated CSV download of the current catalog and metadata.
+- Improve mobile layouts, touch controls, keyboard navigation, and reduced-motion support.
+- Add Safari-engine mobile checks and CSV round-trip coverage.
+- Correct the health endpoint to report the current application version.
+
 ## v1.2 - 2026-10-15
 
 - Add Chromium journeys for Finder, Randomizer, Admin, and responsive dropdowns.
